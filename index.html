@@ -42,6 +42,58 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(M
 function draw(html,top=true){app.innerHTML=html;if(top)window.scrollTo(0,0)}
 const btn=(a,s,cls='primary')=>'<button class="'+cls+'" data-act="'+a+'">'+s+'</button>';
 const nav='<header>'+brand+btn('home',homeIcon+' 처음으로','link')+'</header>';
+const statsURL='https://script.google.com/macros/s/AKfycbwRUHSYDcm5krWmEmEuvcivKR6H7UTeeUVwtWoxAXEFaitgz93dhCeE69QeEAk1-Ye7Ww/exec', statsKey='structure.metrics.1', queueKey=statsKey+'.pending';
+const loadStat=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+let identity=loadStat(statsKey,{}),timer,sending=false;
+const uid=()=>crypto.randomUUID();
+function consentPanel(){
+ if(!statsURL)return '';
+ return '<details class="panel" style="line-height:1.65;font-size:14px" '+(identity.allow==null?'open':'')+'><summary>학습 통계 참여 · '+(identity.allow==null?'선택 사항':identity.allow?'참여 중':'미참여')+'</summary><p>수업 개선을 위해 동의 후 새로 시작한 시험과 연습의 임의 브라우저 ID, 시작 시각, 풀이 시간, 출제 범위, 문항별 선택과 완료 여부를 담당 교수의 비공개 Google 시트에 전송합니다. 응답 원본은 1년간 보관하며 연도별 엑셀 통계에도 반영합니다. 이름·전화번호·학번을 묻지 않습니다.</p><p>참여하지 않아도 동일하게 풀 수 있습니다. 참여를 중지하면 전송을 멈추고 이 기기의 대기 기록을 지웁니다. 기존 전송분 삭제 요청은 아래 ID로 담당 교수에게 문의하세요.</p>'+(identity.id?'<p style="overflow-wrap:anywhere">내 ID · '+esc(identity.id)+'</p>':'')+(identity.allow?'':'<button class="cat" data-act="optin">참여 동의</button> ')+'<button class="cat" data-act="optout">'+(identity.allow?'참여 중지':'참여 안 함')+'</button><small id="pending"></small></details>'
+}
+function consent(allow){
+ try{
+ const next={allow,id:identity.id||(allow?uid():null),epoch:uid()};
+ localStorage.setItem(statsKey,JSON.stringify(next));identity=next;
+ if(!allow){localStorage.removeItem(queueKey);clearTimeout(timer)}
+ startPage(false)
+ }catch{alert('브라우저 저장소를 사용할 수 없어 통계 전송을 시작하지 못했습니다.')}
+}
+function newRecord(title,term){
+ identity=loadStat(statsKey,{});
+ return statsURL&&identity.allow?{id:uid(),at:Date.now(),type:term||(title==='오답'?'review':'practice'),epoch:identity.epoch,ms:0}:null
+}
+let clockStart=0;
+function pauseTime(){if(clockStart&&session?.record)session.record.ms+=Math.min(300000,Math.max(0,Date.now()-clockStart));clockStart=0}
+function startTime(){clockStart=0;if(session?.record&&!document.hidden&&session.list[session.index].value===null&&app.querySelector('.opt'))clockStart=Date.now()}
+function queueStat(){
+ try{
+ const r=session?.record,u=loadStat(statsKey,{});
+ if(!statsURL||!u.allow||!r||r.epoch!==u.epoch)return;
+ const answers=session.list.filter(x=>x.value!==null).map(x=>[x.id,x.value]);
+ const a={id:r.id,user:u.id,at:r.at,type:r.type,total:session.list.length,sec:Math.round(r.ms/1000),answers};
+ let queue=loadStat(queueKey,[]).filter(x=>Date.now()-x.at<7*86400000);
+ const prev=queue.find(x=>x.id===a.id);
+ if(!prev||prev.answers.length<a.answers.length){
+ queue=queue.filter(x=>x.id!==a.id);queue.push(a);localStorage.setItem(queueKey,JSON.stringify(queue.slice(-100)))}
+ clearTimeout(timer);timer=setTimeout(flushStats,answers.length===a.total?0:500);
+ }catch{}
+}
+async function flushStats(){
+ if(!statsURL||sending||!loadStat(statsKey,{}).allow)return;
+ const a=loadStat(queueKey,[])[0];if(!a)return;
+ sending=true;let delay=30000;
+ try{
+ const res=await fetch(statsURL,{method:'POST',body:JSON.stringify(a),credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,signal:AbortSignal.timeout(25000)});
+ const ack=await res.text();
+ if(ack==='saved'||ack==='invalid'){
+ localStorage.setItem(queueKey,JSON.stringify(loadStat(queueKey,[]).filter(x=>x.id!==a.id||x.answers.length>a.answers.length)));delay=600}
+ }catch{}finally{sending=false;clearTimeout(timer);if(loadStat(queueKey,[]).length)timer=setTimeout(flushStats,delay)}
+}
+window.addEventListener('online',flushStats);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseTime();queueStat();flushStats()}else startTime()});
+window.addEventListener('pagehide',flushStats);
+flushStats();
+
 function startPage(reset=true){
  const regular=mode<2,n=regular?20:Math.min(20,pick(cat).length);
  draw(`<header>${brand}${btn('errors','오답 노트 · '+history.length,'link')}</header>
@@ -53,12 +105,12 @@ function startPage(reset=true){
  <section class="panel config"><button class="setting" data-act="mix" role="switch" aria-checked="${mix}">보기 순서 섞기<span class="toggle"></span></button></section>
  ${btn('start',(regular?exams[mode].label:'연습')+' '+n+'문제 '+(session?'새로 시작':'시작')+' '+arrow)}
  <p class="foot">한 번에 한 문제씩 무작위로 출제됩니다.${saved?'':'<br>이 환경에서는 창을 닫으면 기록이 사라집니다.'}</p>
- <p class="foot">구조학2026c · 원문 정답 기준</p>`,reset);
+ ${consentPanel()}<p class="foot">구조학2026c · 원문 정답 기준</p>`,reset);
 }
 function begin(pool,title,count,term=null){
  if(session&&!confirm('진행 중인 시험 대신 새 시험을 시작할까요?'))return;
- session={cat:title,term,index:0,list:shuffle(pool).slice(0,count||pool.length).map(q=>({id:q.id,order:mix?shuffle([0,1,2,3]):[0,1,2,3],value:null}))};
- save();quiz()
+ session={record:newRecord(title,term),cat:title,term,index:0,list:shuffle(pool).slice(0,count||pool.length).map(q=>({id:q.id,order:mix?shuffle([0,1,2,3]):[0,1,2,3],value:null}))};
+ save();queueStat();quiz()
 }
 const content=(x,alt)=>esc(x.text).replace(/l_([xy])/g,'l<sub>$1</sub>')+(x.image?'<img src="'+db.images[x.image]+'" alt="'+alt+'">':'');
 const score=()=>session.list.filter(x=>x.value===byId.get(x.id).answerId).length;
@@ -75,13 +127,13 @@ function quiz(scroll=true){
  return `<button class="opt ${right?'right':wrong?'wrong':''}" data-act="answer" data-v="${i}" ${done?'disabled':''}><span class="num">${letters[i]}</span><span class="txt">${content(o,letters[i]+'번 그림')}</span>${right?tick:wrong?cross:''}</button>`}).join('')}</div>
  ${done?`<div role="status" class="feedback ${ok?'right':'wrong'}">${ok?'정답입니다!':'오답입니다.'} &nbsp; 정답은 ‘${letter}’입니다.${q.explanation||q.hint?'<p>'+esc(q.explanation||q.hint)+'</p>':''}</div>${btn('next',(index===list.length-1?'최종 점수 보기':'다음 문제')+' '+arrow)}`:'<p class="foot">보기를 누르면 바로 채점됩니다.</p>'}
  <div class="quizfoot"><span>구조학 · 4지선다</span><span>${q.sourceNote?esc(q.sourceNote):''}</span></div>`,scroll);
- if(done)app.querySelector('[data-act=next]').scrollIntoView({block:'nearest'})
+ startTime();if(done)app.querySelector('[data-act=next]').scrollIntoView({block:'nearest'})
 }
 function answer(i){
  const x=session.list[session.index];if(x.value!==null)return;
  const q=byId.get(x.id);x.value=q.choices[x.order[i]].id;
  history=history.filter(id=>id!==x.id);if(x.value!==q.answerId)history.unshift(x.id);
- save();quiz(false)
+ pauseTime();save();if(session.list.every(x=>x.value!==null)||session.index%5===4)queueStat();quiz(false)
 }
 let retry=[];
 function results(){
@@ -102,7 +154,7 @@ app.addEventListener('click',e=>{
  const el=e.target.closest('button[data-act]');if(!el||el.disabled)return;
  const v=Number(el.dataset.v);
  switch(el.dataset.act){
- case 'cat':cat=categories[v];break;
+ case 'optin':return consent(true);case 'optout':return consent(false);case 'cat':cat=categories[v];break;
  case 'exam':mode=v;break;
  case 'tab':if(v===2)mode=2;else if(mode===2)mode=0;break;
  case 'mix':mix=!mix;break;
@@ -113,7 +165,7 @@ app.addEventListener('click',e=>{
  case 'errors':return errors();
  case 'review':return begin(history.map(id=>byId.get(id)),'오답',20);
  case 'retry':return begin(retry.map(id=>byId.get(id)),'오답',0);
- case 'home':return startPage()
+ case 'home':pauseTime();queueStat();save();return startPage()
  }
  save();startPage(false)
 });
