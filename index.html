@@ -258,7 +258,7 @@ function wHome(){
  const n=Math.min(20,new Set(wPool().map(q=>q.group)).size);
  draw('<header>'+brand+wb('main','객관식으로','link')+'</header>'+
  '<section class="hero">'+art+'<div class="eyebrow">중간고사　/　목구조</div><h1>목공사 주관식</h1><p>서술형·그림은 자가채점</p></section>'+
- '<div class="seg"><button data-write="exam">모의시험</button><button data-write="unit">단원 연습</button><button class="sel" aria-pressed="true" data-write="menu">주관식</button><button data-act="focus" aria-pressed="false">집중학습</button></div>'+
+ '<div class="seg"><button data-write="exam">모의시험</button><button data-act="focus" aria-pressed="false">집중학습</button><button data-write="unit">단원 연습</button><button class="sel" aria-pressed="true" data-write="menu">주관식</button></div>'+
  (w.run?wb('resume','이어서 풀기 · '+(w.run.marks.length+1)+' / '+w.run.ids.length+arrow,'resume'):'')+
  '<section class="panel"><div class="row"><h2>출제 범위</h2><span class="count">'+wPool().length+'문항</span></div><div class="wScopes">'+wSections.map((s,i)=>wb('scope'+i,s+' <small>'+(i?writtenDB.rows.filter(q=>q.section===s).length:writtenDB.rows.length)+'</small>',s===w.scope?'cat active':'cat')).join('')+'</div><label class="wLabel">문제 유형<select class="wField" id="wKind"><option value="">모든 유형</option>'+Object.entries(kinds).map(([k,title])=>{const count=writtenDB.rows.filter(q=>q.type===k&&(w.scope==='전체'||q.section===w.scope)).length;return count?'<option value="'+k+'" '+(w.kind===k?'selected':'')+'>'+title+' · '+count+'문항</option>':''}).join('')+'</select></label><p class="smallnote">서술형과 그림은 원문 답안과 비교해 직접 채점합니다. 나머지는 맞힌 항목 비율로 자동채점합니다. 한 회 최대 20문제, 100점 만점입니다.</p></section>'+
  wb('start',n+'문제 '+(w.run?'새로 ':'')+'시작 '+arrow)+
@@ -390,7 +390,7 @@ function focusHome(top=true){
  const choice=(a,i,t,sel)=>'<button data-act="'+a+'" data-v="'+i+'" aria-pressed="'+sel+'" class="'+(sel?'sel':'')+'">'+t+'</button>';
  draw('<header id="focusScreen">'+brand+btn('errors','오답 노트 · '+history.length,'link')+'</header>'+
  '<section class="hero focusHero">'+art+'<div class="eyebrow">집중학습　/　'+exams[focusTerm].label+'</div><h1>'+focusNames[focusType]+'</h1><p>객관식 20문제 · 100점 만점</p></section>'+
- '<div class="seg"><button data-write="exam">모의시험</button><button data-write="unit">단원 연습</button><button data-write="menu">주관식</button><button class="sel" aria-pressed="true" data-act="focus">집중학습</button></div>'+
+ '<div class="seg"><button data-write="exam">모의시험</button><button class="sel" aria-pressed="true" data-act="focus">집중학습</button><button data-write="unit">단원 연습</button><button data-write="menu">주관식</button></div>'+
  '<div class="seg fTerms">'+exams.map((e,i)=>choice('focusTerm',i,e.label,focusTerm===i)).join('')+'</div>'+
  '<div class="fCounts">'+[['개인 취약',weak],['전체 고난도',hard],['미풀이',pool.length-seen]].map(([s,n])=>'<div>'+s+'<b>'+n+'문항</b></div>').join('')+'</div>'+
  focusNames.map((t,i)=>'<button class="exam fPick" data-act="focusType" data-v="'+i+'" aria-pressed="'+(focusType===i)+'"><span><strong>'+t+'</strong><small>'+descriptions[i]+'</small></span><i></i></button>').join('')+
@@ -410,7 +410,7 @@ function startPage(reset=true){
  draw(`<header>${brand}${btn('errors','오답 노트 · '+history.length,'link')}</header>
  <section class="hero">${art}<div class="eyebrow">STRUCTURES &nbsp; / &nbsp; 2026</div><h1>${regular?'구조학 모의시험':'단원별 연습'}</h1><p>${regular?'20문제 · 각 5점 · 100점 만점':'한 문제씩 · 정답 바로 확인'}</p></section>
  ${session?btn('resume','<span>이어서 풀기 · '+name(session.cat)+' '+(session.index+1)+' / '+session.list.length+'</span>'+arrow,'resume'):''}
- <div class="seg"><button class="${regular?'sel':''}" data-act="tab" data-v="0" aria-pressed="${regular}">모의시험</button><button class="${!regular?'sel':''}" data-act="tab" data-v="2" aria-pressed="${!regular}">단원 연습</button><button data-write="menu" aria-pressed="false">주관식</button><button data-act="focus" aria-pressed="false">집중학습</button></div>
+ <div class="seg"><button class="${regular?'sel':''}" data-act="tab" data-v="0" aria-pressed="${regular}">모의시험</button><button data-act="focus" aria-pressed="false">집중학습</button><button class="${!regular?'sel':''}" data-act="tab" data-v="2" aria-pressed="${!regular}">단원 연습</button><button data-write="menu" aria-pressed="false">주관식</button></div>
  ${regular?`<h2 class="scope">시험 범위</h2>${exams.map((t,i)=>`<button class="exam" data-act="exam" data-v="${i}" aria-pressed="${mode===i}"><span class="marker">0${i+1}</span><span><span class="title"><strong>${t.label}</strong><em>${poolFor(i).length}문항</em></span><small>${t.desc}</small></span><i></i></button>`).join('')}<p class="smallnote">중간·기말고사 모두 계획론과 법규는 제외합니다.</p>`:
  `<section class="panel"><div class="row"><h2>단원 선택</h2><span class="count">${pick(cat).length}문항</span></div><div class="cats">${categories.map((c,i)=>`<button data-act="cat" data-v="${i}" class="cat ${cat===c?'active':''}" aria-pressed="${cat===c}">${name(c)}<small>${pick(c).length}</small></button>`).join('')}</div><p class="smallnote">시험 범위 밖의 문제도 포함됩니다. 20문항 미만인 단원은 전체를 풉니다.</p></section>`}
  <section class="panel config"><button class="setting" data-act="mix" role="switch" aria-checked="${mix}">보기 순서 섞기<span class="toggle"></span></button></section>
